@@ -123,6 +123,35 @@ def copy_images(number: str) -> tuple[list[Path], Path | None]:
     return images, cover
 
 
+def format_quotes(body: str) -> str:
+    """Turn a `Quote:` line into a Markdown blockquote with an optional attribution."""
+    pattern = re.compile(r"(?im)^[ \t]*quote[ \t]*:[ \t]*(.+?)[ \t]*$")
+
+    def replacement(match: re.Match[str]) -> str:
+        text, attribution = split_attribution(match.group(1).strip())
+        lines = [f"> {text}"]
+        if attribution:
+            lines.extend([">", f"> — {attribution}"])
+        return "\n".join(lines)
+
+    return pattern.sub(replacement, body)
+
+
+def split_attribution(raw: str) -> tuple[str, str | None]:
+    quoted = re.match(
+        r'^(?P<open>["“])(?P<text>.*?)(?P<close>["”])\s*[-–—]\s*(?P<by>.+)$',
+        raw,
+    )
+    if quoted:
+        attribution = quoted.group("by").strip().strip(".")
+        return f"“{quoted.group('text').strip()}”", attribution or None
+
+    plain = re.match(r"^(?P<text>.+?)\s+[-–—]\s+(?P<by>[A-Z][\w .'-]+)$", raw)
+    if plain:
+        return plain.group("text").strip(), plain.group("by").strip()
+    return raw, None
+
+
 def insert_images(body: str, number: str, images: list[Path]) -> str:
     names = {image.name.lower(): image for image in images}
     marker = re.compile(r"\[place\s+([^\]]+)\s+here\]", re.IGNORECASE)
@@ -144,7 +173,7 @@ def make_post(source: Path) -> Path:
     title, tags, description, body = read_draft(source)
     date = publication_date(source)
     images, cover = copy_images(number)
-    body = insert_images(body, number, images)
+    body = format_quotes(insert_images(body, number, images))
     filename = f"{date}-{number}-{slugify(title, number)}.md"
 
     front_matter = [
